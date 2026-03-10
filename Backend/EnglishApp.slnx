@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="EnglishApp.API/EnglishApp.API.csproj" />
+  <Project Path="EnglishApp.Application/EnglishApp.Application.csproj" />
+  <Project Path="EnglishApp.Domain/EnglishApp.Domain.csproj" />
+  <Project Path="EnglishApp.Infrastructure/EnglishApp.Infrastructure.csproj" />
+</Solution>

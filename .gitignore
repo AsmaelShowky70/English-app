@@ -1,0 +1,26 @@
+# Sensitive backend config
+Backend/EnglishApp.API/appsettings.json
+Backend/EnglishApp.API/appsettings.Development.json
+
+# .NET build artifacts
+**/bin/
+**/obj/
+
+# Flutter / Dart
+Frontend/english_app/.dart_tool/
+Frontend/english_app/build/
+Frontend/english_app/.flutter-plugins
+Frontend/english_app/.flutter-plugins-dependencies
+Frontend/english_app/.packages
+
+# IDE / OS
+.vscode/
+.idea/
+.vs/
+Backend/.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+.DS_Store
+Thumbs.db
