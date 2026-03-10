@@ -20,7 +20,10 @@ class _StoreScreenState extends State<StoreScreen> {
   void initState() {
     super.initState();
     _fetchBalance();
-    _loadRewardedAd();
+    _adHelper.initialize().then((_) {
+      if (!mounted) return;
+      _loadRewardedAd();
+    });
   }
 
   void _loadRewardedAd() {

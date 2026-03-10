@@ -1,68 +1,120 @@
-import 'package:flutter/foundation.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:flutter/material.dart';
+import 'package:startapp_sdk/startapp.dart';
 
 class AdHelper {
-  // Test Ad Unit IDs
-  static String get rewardedAdUnitId {
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      return 'ca-app-pub-3940256099942544/5224354917';
-    } else if (defaultTargetPlatform == TargetPlatform.iOS) {
-      return 'ca-app-pub-3940256099942544/1712485313';
+  final StartAppSdk _startAppSdk = StartAppSdk();
+
+  static bool _isInitialized = false;
+
+  StartAppRewardedVideoAd? _rewardedAd;
+  StartAppBannerAd? _roomsBannerAd;
+
+  bool _isLoadingRewarded = false;
+  bool _isLoadingRoomsBanner = false;
+
+  Future<void> Function()? _onRewardEarned;
+  VoidCallback? _onRewardAdDismissed;
+
+  Future<void> initialize({bool enableTestAds = false}) async {
+    if (_isInitialized) return;
+    if (enableTestAds) {
+      await _startAppSdk.setTestAdsEnabled(true);
     }
-    throw UnsupportedError('Unsupported platform');
+    _isInitialized = true;
   }
 
-  RewardedAd? _rewardedAd;
-  int _numRewardedLoadAttempts = 0;
-  final int maxFailedLoadAttempts = 3;
-
   void createRewardedAd(Function onAdLoaded) {
-    RewardedAd.load(
-      adUnitId: rewardedAdUnitId,
-      request: const AdRequest(),
-      rewardedAdLoadCallback: RewardedAdLoadCallback(
-        onAdLoaded: (RewardedAd ad) {
+    if (_isLoadingRewarded || _rewardedAd != null) return;
+
+    _isLoadingRewarded = true;
+    _startAppSdk
+        .loadRewardedVideoAd(
+          prefs: const StartAppAdPreferences(adTag: 'store_rewarded_video'),
+          onAdNotDisplayed: () {
+            _rewardedAd?.dispose();
+            _rewardedAd = null;
+            _onRewardAdDismissed?.call();
+          },
+          onAdHidden: () {
+            _rewardedAd?.dispose();
+            _rewardedAd = null;
+            _onRewardAdDismissed?.call();
+          },
+          onVideoCompleted: () async {
+            if (_onRewardEarned != null) {
+              await _onRewardEarned!.call();
+            }
+          },
+        )
+        .then((ad) {
           _rewardedAd = ad;
-          _numRewardedLoadAttempts = 0;
           onAdLoaded();
-        },
-        onAdFailedToLoad: (LoadAdError error) {
+        })
+        .onError((error, stackTrace) {
           _rewardedAd = null;
-          _numRewardedLoadAttempts += 1;
-          if (_numRewardedLoadAttempts < maxFailedLoadAttempts) {
-            createRewardedAd(onAdLoaded);
-          }
-        },
-      ),
-    );
+        })
+        .whenComplete(() {
+          _isLoadingRewarded = false;
+        });
   }
 
   void showRewardedAd({
     required Future<void> Function() onUserEarnedReward,
     required VoidCallback onAdDismissed,
   }) {
-    if (_rewardedAd == null) {
+    final ad = _rewardedAd;
+    if (ad == null) {
       onAdDismissed();
       return;
     }
-    _rewardedAd!.fullScreenContentCallback = FullScreenContentCallback(
-      onAdShowedFullScreenContent: (RewardedAd ad) {},
-      onAdDismissedFullScreenContent: (RewardedAd ad) {
-        ad.dispose();
-        onAdDismissed();
-      },
-      onAdFailedToShowFullScreenContent: (RewardedAd ad, AdError error) {
-        ad.dispose();
-        onAdDismissed();
-      },
-    );
 
-    _rewardedAd!.setImmersiveMode(true);
-    _rewardedAd!.show(
-      onUserEarnedReward: (AdWithoutView ad, RewardItem reward) async {
-        await onUserEarnedReward();
-      },
-    );
+    _onRewardEarned = onUserEarnedReward;
+    _onRewardAdDismissed = () {
+      _onRewardEarned = null;
+      _onRewardAdDismissed = null;
+      onAdDismissed();
+    };
+
+    ad
+        .show()
+        .then((shown) {
+          if (!shown) {
+            onAdDismissed();
+          }
+        })
+        .onError((error, stackTrace) {
+          onAdDismissed();
+        });
+
     _rewardedAd = null;
+  }
+
+  void loadRoomsBannerAd({required VoidCallback onAdLoaded}) {
+    if (_isLoadingRoomsBanner || _roomsBannerAd != null) return;
+
+    _isLoadingRoomsBanner = true;
+    _startAppSdk
+        .loadBannerAd(
+          StartAppBannerType.BANNER,
+          prefs: const StartAppAdPreferences(adTag: 'rooms_bottom_banner'),
+        )
+        .then((bannerAd) {
+          _roomsBannerAd = bannerAd;
+          onAdLoaded();
+        })
+        .onError((error, stackTrace) {
+          _roomsBannerAd = null;
+        })
+        .whenComplete(() {
+          _isLoadingRoomsBanner = false;
+        });
+  }
+
+  Widget buildRoomsBanner() {
+    if (_roomsBannerAd == null) {
+      return const SizedBox.shrink();
+    }
+
+    return StartAppBanner(_roomsBannerAd!);
   }
 }

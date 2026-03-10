@@ -172,6 +172,17 @@ public class ChatService : IChatService
             responseDtos.Add(MapToDto(correctionMessage));
 
             var voiceReplyText = ExtractVoiceReplyText(aiResponseText);
+            if (string.IsNullOrWhiteSpace(voiceReplyText))
+            {
+                var continuePrompt =
+                    "You are continuing a live English conversation after giving corrections. " +
+                    "Return only ONE natural English reply that continues the room scenario. " +
+                    "Do not include Arabic, labels, correction headings, or meta commentary.";
+
+                voiceReplyText = await _aiService.GetChatResponseAsync(
+                    $"User message: {userContent ?? string.Empty}",
+                    continuePrompt);
+            }
             try
             {
                 var speechSpeed = GetSpeechSpeed(user.EnglishLevel);
@@ -362,21 +373,52 @@ public class ChatService : IChatService
     private static string ExtractVoiceReplyText(string fullResponse)
     {
         var normalized = fullResponse.Replace("\r\n", "\n");
-        var markerIndex = normalized.IndexOf("تدريب النطق:", StringComparison.OrdinalIgnoreCase);
 
-        if (markerIndex >= 0)
+        if (!HasArabicCorrectionBlock(normalized))
         {
-            var nextLineIndex = normalized.IndexOf('\n', markerIndex);
-            if (nextLineIndex >= 0 && nextLineIndex + 1 < normalized.Length)
+            return normalized.Trim();
+        }
+
+        var lines = normalized.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var englishLines = new List<string>();
+
+        foreach (var raw in lines)
+        {
+            var line = raw.Trim();
+            if (string.IsNullOrWhiteSpace(line))
             {
-                var remainder = normalized[(nextLineIndex + 1)..].Trim();
-                if (!string.IsNullOrWhiteSpace(remainder))
-                {
-                    return remainder;
-                }
+                continue;
+            }
+
+            if (line.StartsWith("الأخطاء:", StringComparison.OrdinalIgnoreCase)
+                || line.StartsWith("التصحيح:", StringComparison.OrdinalIgnoreCase)
+                || line.StartsWith("الشرح:", StringComparison.OrdinalIgnoreCase)
+                || line.StartsWith("تدريب النطق:", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (ContainsArabic(line))
+            {
+                continue;
+            }
+
+            englishLines.Add(line);
+        }
+
+        return englishLines.Count > 0 ? string.Join(" ", englishLines).Trim() : string.Empty;
+    }
+
+    private static bool ContainsArabic(string text)
+    {
+        foreach (var ch in text)
+        {
+            if (ch >= '\u0600' && ch <= '\u06FF')
+            {
+                return true;
             }
         }
 
-        return normalized.Trim();
+        return false;
     }
 }

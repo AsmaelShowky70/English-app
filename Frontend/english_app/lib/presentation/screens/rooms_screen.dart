@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:english_app/core/constants/api_constants.dart';
+import 'package:english_app/core/utils/ad_helper.dart';
 import 'package:english_app/data/datasources/points_remote_datasource.dart';
 import 'package:english_app/presentation/screens/chat_screen.dart';
 import 'package:english_app/presentation/screens/profile_screen.dart';
@@ -18,7 +19,9 @@ class _RoomsScreenState extends State<RoomsScreen> {
   List<dynamic> _rooms = [];
   bool _isLoading = true;
   final PointsRemoteDataSource _pointsDataSource = PointsRemoteDataSource();
+  final AdHelper _adHelper = AdHelper();
   int _balance = 0;
+  bool _isBannerLoaded = false;
 
   (IconData, Color, String) _roomMeta(String roomName) {
     final key = roomName.toLowerCase();
@@ -64,6 +67,17 @@ class _RoomsScreenState extends State<RoomsScreen> {
     super.initState();
     _fetchBalance();
     _fetchRooms();
+    _adHelper.initialize().then((_) {
+      if (!mounted) return;
+      _adHelper.loadRoomsBannerAd(
+        onAdLoaded: () {
+          if (!mounted) return;
+          setState(() {
+            _isBannerLoaded = true;
+          });
+        },
+      );
+    });
   }
 
   Future<void> _fetchBalance() async {
@@ -159,6 +173,17 @@ class _RoomsScreenState extends State<RoomsScreen> {
           ),
         ],
       ),
+      bottomNavigationBar: _isBannerLoaded
+          ? SafeArea(
+              top: false,
+              child: Container(
+                height: 56,
+                alignment: Alignment.center,
+                color: Colors.white,
+                child: _adHelper.buildRoomsBanner(),
+              ),
+            )
+          : null,
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
